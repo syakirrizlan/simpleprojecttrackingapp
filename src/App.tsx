@@ -1,0 +1,30 @@
+import { Route, Routes, useLocation } from "react-router-dom";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Sidebar } from "./components/Sidebar";
+import Dashboard from "./pages/Dashboard";
+import Projects from "./pages/Projects";
+import Board from "./pages/Board";
+import ProjectDetail from "./pages/ProjectDetail";
+import Settings from "./pages/Settings";
+import NotFound from "./pages/NotFound";
+
+export default function App() {
+  const { pathname } = useLocation();
+  return (
+    <div className="shell">
+      <Sidebar />
+      <main className="main">
+        <ErrorBoundary resetKey={pathname}>
+        <Routes>
+          <Route path="/" element={<Dashboard />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:id" element={<ProjectDetail />} />
+          <Route path="/board" element={<Board />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+        </ErrorBoundary>
+      </main>
+    </div>
+  );
+}
