@@ -1,5 +1,6 @@
 import Dexie, { type Table } from "dexie";
 import type { LogEntry, Milestone, Project } from "../types";
+import { withDerivedProgress } from "./progress";
 
 interface MetaRow {
   key: string;
@@ -22,6 +23,13 @@ class TrackerDB extends Dexie {
       logs: "++id, projectId, date",
       meta: "key",
     });
+    // v2: progress follows milestones; keep the old hand-set value as manualProgress.
+    this.version(2).stores({}).upgrade(async (tx) => {
+      const milestones = await tx.table<Milestone, number>("milestones").toArray();
+      await tx.table<Project, number>("projects").toCollection().modify((p) => {
+        Object.assign(p, withDerivedProgress(p, milestones.filter((m) => m.projectId === p.id)));
+      });
+    });
   }
 }
 
@@ -35,13 +43,4 @@ export async function requestPersistentStorage(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Delete a project with its milestones and log entries. */
-export async function deleteProject(id: number) {
-  await db.transaction("rw", db.projects, db.milestones, db.logs, async () => {
-    await db.milestones.where("projectId").equals(id).delete();
-    await db.logs.where("projectId").equals(id).delete();
-    await db.projects.delete(id);
-  });
 }

@@ -1,5 +1,7 @@
 import { Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ToastProvider } from "./components/Toast";
+import { ProjectFormProvider } from "./components/ProjectForm";
 import { Sidebar } from "./components/Sidebar";
 import Dashboard from "./pages/Dashboard";
 import Projects from "./pages/Projects";
@@ -11,6 +13,8 @@ import NotFound from "./pages/NotFound";
 export default function App() {
   const { pathname } = useLocation();
   return (
+    <ToastProvider>
+    <ProjectFormProvider>
     <div className="shell">
       <Sidebar />
       <main className="main">
@@ -26,5 +30,7 @@ export default function App() {
         </ErrorBoundary>
       </main>
     </div>
+    </ProjectFormProvider>
+    </ToastProvider>
   );
 }

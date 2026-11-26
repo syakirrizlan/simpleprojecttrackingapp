@@ -1,9 +1,10 @@
 import { Icon } from "./Icon";
+import { useProjectForm } from "./ProjectForm";
 
-/** Placeholder until the create/edit form lands in the MVP step. */
 export function NewProjectButton() {
+  const { openNew } = useProjectForm();
   return (
-    <button type="button" className="btn" disabled title="Create and edit forms come in the next step">
+    <button type="button" className="btn" onClick={openNew}>
       <Icon name="plus" /> New project
     </button>
   );

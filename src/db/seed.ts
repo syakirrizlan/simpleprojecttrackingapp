@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { withDerivedProgress } from "./progress";
 import type { LogEntry, Milestone, Project } from "../types";
 import { addDays, todayIso } from "../lib/format";
 
@@ -93,7 +94,8 @@ export async function seedIfFirstRun() {
 async function insertSamples() {
   const now = Date.now();
   for (const { milestones, logs, ...p } of sampleProjects()) {
-    const projectId = await db.projects.add({ ...p, sample: true, createdAt: now, updatedAt: now });
+    // Progress follows milestones; the hand-set value is kept for when milestones are removed.
+    const projectId = await db.projects.add(withDerivedProgress({ ...p, sample: true, createdAt: now, updatedAt: now }, milestones));
     await db.milestones.bulkAdd(milestones.map((m, i) => ({ ...m, projectId, order: i })));
     await db.logs.bulkAdd(logs.map((l) => ({ ...l, projectId, createdAt: now })));
   }

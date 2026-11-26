@@ -16,6 +16,8 @@ export type ProjectType = (typeof PROJECT_TYPES)[number];
 /** ISO calendar date, e.g. "2026-11-25". Empty string when not set. */
 export type IsoDate = string;
 
+export const PROJECT_TYPE_DEFAULT: ProjectType = "IoT";
+
 export interface ProjectLink {
   label: string;
   url: string;
@@ -36,8 +38,13 @@ export interface Project {
   links: ProjectLink[];
   startDate: IsoDate;
   dueDate: IsoDate;
-  /** 0–100 */
+  /**
+   * 0–100. Derived from milestones (done / total) when the project has any;
+   * otherwise equal to manualProgress. Kept up to date by db/repo.ts.
+   */
   progress: number;
+  /** Progress set by hand, used only while the project has no milestones. */
+  manualProgress?: number;
   /** True for rows created by the sample seed, so they can be cleared in one go. */
   sample?: boolean;
   createdAt: number;
@@ -71,3 +78,9 @@ export interface Backup {
   milestones: Milestone[];
   logs: LogEntry[];
 }
+
+/** Editable fields of a project, as filled in by the form. */
+export type ProjectDraft = Pick<
+  Project,
+  "code" | "title" | "description" | "client" | "type" | "status" | "techTags" | "site" | "links" | "startDate" | "dueDate"
+>;

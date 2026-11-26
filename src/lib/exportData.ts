@@ -1,4 +1,5 @@
 import { db } from "../db/db";
+import { withDerivedProgress } from "../db/progress";
 import { PROJECT_TYPES, STATUSES, type Backup, type LogEntry, type Milestone, type Project } from "../types";
 import { todayIso } from "./format";
 
@@ -64,6 +65,7 @@ function checkProject(p: unknown, i: number): Project {
   if (!isDate(p.startDate)) throw bad("startDate");
   if (!isDate(p.dueDate)) throw bad("dueDate");
   if (!isNum(p.progress)) throw bad("progress");
+  if (p.manualProgress !== undefined && !isNum(p.manualProgress)) throw bad("manualProgress");
   if (!isNum(p.createdAt) || !isNum(p.updatedAt)) throw bad("createdAt/updatedAt");
   return p as unknown as Project;
 }
@@ -112,7 +114,7 @@ export async function importBackup(file: File): Promise<number> {
   const backup = parseBackup(raw);
   await db.transaction("rw", db.projects, db.milestones, db.logs, async () => {
     await Promise.all([db.projects.clear(), db.milestones.clear(), db.logs.clear()]);
-    await db.projects.bulkAdd(backup.projects);
+    await db.projects.bulkAdd(backup.projects.map((p) => withDerivedProgress(p, backup.milestones.filter((m) => m.projectId === p.id))));
     await db.milestones.bulkAdd(backup.milestones);
     await db.logs.bulkAdd(backup.logs);
   });

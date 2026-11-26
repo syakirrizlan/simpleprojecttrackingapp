@@ -1,30 +1,59 @@
+import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { db } from "../db/db";
+import { deleteLog, deleteProject, restoreLog, setManualProgress } from "../db/repo";
 import { Icon } from "../components/Icon";
-import { StatusPill } from "../components/StatusPill";
 import { ProgressBar } from "../components/ProgressBar";
 import { TagList } from "../components/TagList";
 import { EmptyState } from "../components/EmptyState";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MilestoneList } from "../components/MilestoneList";
+import { LogComposer } from "../components/LogComposer";
+import { useProjectForm } from "../components/ProjectForm";
+import { useStatusChange } from "../components/useStatusChange";
+import { useToast } from "../components/Toast";
 import { formatDate, isProjectOverdue } from "../lib/format";
+import { STATUSES, STATUS_LABEL, type LogEntry, type Status } from "../types";
 
 /** Only allow http(s) links so a stored "javascript:" URL can't run. */
 const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
 
 export default function ProjectDetail() {
   const id = Number(useParams().id);
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { openEdit } = useProjectForm();
+  const status = useStatusChange();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [manual, setManual] = useState<number | null>(null);
+  const [committed, setCommitted] = useState<number | null>(null);
+
   const data = useLiveQuery(async () => {
     if (!Number.isInteger(id)) return { project: undefined, milestones: [], logs: [] };
     const [project, milestones, logs] = await Promise.all([
       db.projects.get(id),
       db.milestones.where("projectId").equals(id).sortBy("order"),
-      db.logs.where("projectId").equals(id).reverse().sortBy("date"),
+      db.logs.where("projectId").equals(id).toArray(),
     ]);
+    // Newest first; same-day entries by time added.
+    logs.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
     return { project, milestones, logs };
   }, [id]);
+  // Keep showing the dragged value until the live query reports it, so the slider doesn't snap back.
+  const liveProgress = data?.project?.progress;
+  useEffect(() => {
+    if (committed !== null && liveProgress === committed) { setManual(null); setCommitted(null); }
+  }, [liveProgress, committed]);
   if (!data) return null;
 
   const { project: p, milestones, logs } = data;
+  const commitManual = () => {
+    if (manual === null || manual === committed) return;
+    const v = manual;
+    setCommitted(v);
+    setManualProgress(p!.id!, v).catch((e) => { setManual(null); setCommitted(null); toast.error(e); });
+  };
   if (!p) {
     return (
       <EmptyState title="Project not found">
@@ -32,34 +61,51 @@ export default function ProjectDetail() {
       </EmptyState>
     );
   }
-  const current = milestones.find((m) => !m.done);
+
+  const doDelete = async () => {
+    setConfirmDelete(false);
+    try {
+      await deleteProject(p.id!);
+      navigate("/projects");
+      toast.show(`Deleted ${p.code}`);
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+  const removeLog = async (l: LogEntry) => {
+    try {
+      const removed = await deleteLog(l.id!);
+      if (removed) toast.show("Entry deleted", { undo: () => restoreLog(removed) });
+    } catch (e) {
+      toast.error(e);
+    }
+  };
+  const done = milestones.filter((m) => m.done).length;
 
   return (
     <>
       <Link to="/projects" className="back"><Icon name="back" /> All projects</Link>
       <header className="page-head">
-        <div>
+        <div className="min-0">
           <div className="mono muted">{p.code}</div>
           <h1>{p.title}</h1>
         </div>
-        <StatusPill status={p.status} />
+        <div className="row-gap">
+          <label className="visually-hidden" htmlFor="detail-status">Status</label>
+          <select id="detail-status" className={`input status-select s-${p.status}`} value={p.status}
+            onChange={(e) => void status.change(p, e.target.value as Status)}>
+            {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          </select>
+          <button type="button" className="btn ghost" onClick={() => openEdit(p)}>Edit</button>
+          <button type="button" className="btn ghost text-danger" onClick={() => setConfirmDelete(true)}>Delete</button>
+        </div>
       </header>
       {p.description && <p className="lead">{p.description}</p>}
 
       <div className="detail-grid">
         <section className="panel">
-          <h2>Milestones</h2>
-          {milestones.length === 0 ? <p className="muted">No milestones yet.</p> : (
-            <ol className="milestones">
-              {milestones.map((m) => (
-                <li key={m.id} className={m.done ? "done" : m === current ? "current" : undefined}>
-                  <span className="dot" aria-hidden="true" />
-                  <span>{m.title}{m.done && <span className="visually-hidden"> (done)</span>}</span>
-                  <small className="mono muted">{formatDate(m.dueDate)}</small>
-                </li>
-              ))}
-            </ol>
-          )}
+          <h2 className="panel-title">Milestones {milestones.length > 0 && <span className="num">{done} of {milestones.length} done</span>}</h2>
+          <MilestoneList projectId={p.id!} milestones={milestones} />
         </section>
 
         <section className="panel">
@@ -71,27 +117,58 @@ export default function ProjectDetail() {
             <dt>Site</dt><dd>{p.site || "—"}</dd>
             <dt>Links</dt>
             <dd>
-              {p.links.length === 0 ? "—" : p.links.map((l) => (
-                <a key={l.url} href={safeUrl(l.url)} target="_blank" rel="noreferrer" className="link">{l.label}</a>
+              {p.links.length === 0 ? "—" : p.links.map((l, i) => (
+                <a key={i} href={safeUrl(l.url)} target="_blank" rel="noreferrer" className="link">{l.label}</a>
               ))}
             </dd>
             <dt>Start</dt><dd>{formatDate(p.startDate)}</dd>
             <dt>Due</dt><dd className={isProjectOverdue(p) ? "text-danger" : undefined}>{formatDate(p.dueDate)}</dd>
-            <dt>Progress</dt><dd><ProgressBar value={p.progress} /></dd>
+            <dt>Progress</dt>
+            <dd>
+              <ProgressBar value={manual ?? p.progress} />
+              {milestones.length > 0 ? (
+                <span className="field-hint">Auto, from milestones</span>
+              ) : (
+                <>
+                  <input type="range" min={0} max={100} step={5} aria-label="Progress" className="range"
+                    value={manual ?? p.progress}
+                    onChange={(e) => setManual(Number(e.target.value))}
+                    onPointerUp={commitManual} onPointerCancel={commitManual} onKeyUp={commitManual} onBlur={commitManual} />
+                  <span className="field-hint">Manual, because there are no milestones</span>
+                </>
+              )}
+            </dd>
           </dl>
         </section>
       </div>
 
       <section className="panel">
         <h2>Work log</h2>
+        <LogComposer projectId={p.id!} />
         {logs.length === 0 ? <p className="muted">No entries yet.</p> : (
           <ul className="log">
             {logs.map((l) => (
-              <li key={l.id}><small className="mono muted">{formatDate(l.date)}</small><p>{l.note}</p></li>
+              <li key={l.id}>
+                <small className="mono muted">{formatDate(l.date)}</small>
+                <p>{l.note}</p>
+                <button type="button" className="icon-btn log-del" aria-label={`Delete entry from ${formatDate(l.date)}`} onClick={() => removeLog(l)}>×</button>
+              </li>
             ))}
           </ul>
         )}
       </section>
+
+      {status.dialog}
+      {confirmDelete && (
+        <ConfirmDialog title={`Delete ${p.title}?`} confirmLabel="Delete project" danger onConfirm={doDelete} onCancel={() => setConfirmDelete(false)}>
+          <ul className="dialog-list">
+            <li>The project {p.code}</li>
+            <li>{milestones.length} milestone{milestones.length === 1 ? "" : "s"}</li>
+            <li>{logs.length} log entr{logs.length === 1 ? "y" : "ies"}</li>
+          </ul>
+          <p className="muted">This can't be undone. Export a backup in Settings first if you might need it.</p>
+        </ConfirmDialog>
+      )}
     </>
   );
 }
