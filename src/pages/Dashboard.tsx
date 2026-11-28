@@ -2,6 +2,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Link } from "react-router-dom";
 import { db } from "../db/db";
 import { KpiCard } from "../components/KpiCard";
+import { BackupReminder } from "../components/BackupReminder";
 import { NewProjectButton } from "../components/NewProjectButton";
 import { formatShortDate, isOverdue, isProjectOverdue } from "../lib/format";
 import { useToday } from "../lib/useToday";
@@ -31,6 +32,8 @@ export default function Dashboard() {
         <h1>Dashboard</h1>
         <NewProjectButton />
       </header>
+
+      <BackupReminder />
 
       <div className="kpis">
         <KpiCard label="Open projects" value={open.length} hint={`of ${projects.length} total`} />

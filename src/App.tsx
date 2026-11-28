@@ -2,6 +2,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/Toast";
 import { ProjectFormProvider } from "./components/ProjectForm";
+import { UpdatePrompt } from "./components/UpdatePrompt";
 import { Sidebar } from "./components/Sidebar";
 import Dashboard from "./pages/Dashboard";
 import Projects from "./pages/Projects";
@@ -30,6 +31,7 @@ export default function App() {
         </ErrorBoundary>
       </main>
     </div>
+    <UpdatePrompt />
     </ProjectFormProvider>
     </ToastProvider>
   );

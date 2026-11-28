@@ -71,9 +71,25 @@ src/
 
 Dates are stored as `YYYY-MM-DD` strings in local time. To change the schema, add `this.version(2).stores({...})` in `src/db/db.ts`; never edit an existing version.
 
+## Deployment
+
+Hosted on **Vercel** as a static site; production deploys from `main`.
+
+- `vercel.json` sets the build command to `npm test && npm run build`, so a failing test blocks the deploy. It also sends security headers (strict CSP with `frame-ancestors 'none'`, `nosniff`, `no-referrer`, a locked-down Permissions-Policy) and caching (hashed `/assets/*` cached for a year; `sw.js`, `index.html` and the manifest always revalidated).
+- `.github/workflows/ci.yml` runs `npm ci`, `npm test` and `npm run build` on every push and pull request.
+- Every other branch gets a Vercel preview link. **Data is stored per web address**, so preview links have their own empty copy: enter real data only on the production address. If the address ever changes, export a backup and import it at the new one.
+- The installed app checks for a new version when opened and every hour. When one is ready it shows **Update ready · Reload** and never reloads on its own.
+- Settings → About shows the version, the build commit, whether storage is protected from eviction, and the last backup.
+
+### One-time setup
+
+1. GitHub → repository Settings → Branches: make `main` the default branch.
+2. vercel.com → Add New → Project → import this repository. Name it `accumax-tracker`; production branch `main`. Leave the other settings at their defaults, since `vercel.json` provides them.
+3. Optional: protect `main` on GitHub and require the **CI** check.
+
 ## Backups
 
-Data stays in one browser on one device. Use **Settings → Export JSON backup** regularly. Importing a backup replaces all current data.
+Data stays in one browser on one device. Use **Settings → Export JSON backup** regularly. Importing a backup replaces all current data. Once you have real (non-sample) projects, the Dashboard shows a reminder after 14 days without a backup; it can be snoozed for a week.
 
 ## Editing
 

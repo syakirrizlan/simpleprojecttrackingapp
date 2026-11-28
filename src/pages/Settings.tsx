@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { checkForUpdate, usePwa } from "../lib/pwa";
+import { daysAgo } from "../lib/backupReminder";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
 import { clearSamples } from "../db/seed";
@@ -74,6 +76,17 @@ export default function Settings() {
         </section>
       )}
 
+      <AboutPanel lastBackupAt={info?.lastBackupAt} />
+
+      <section className="panel">
+        <h2>Install on your phone</h2>
+        <div className="install-grid">
+          <div><b>iPhone (Safari)</b><ol><li>Open <span className="mono">{location.host}</span> in Safari</li><li>Tap Share</li><li>Tap Add to Home Screen</li></ol></div>
+          <div><b>Android (Chrome)</b><ol><li>Open <span className="mono">{location.host}</span> in Chrome</li><li>Tap the ⋮ menu</li><li>Tap Install app</li></ol></div>
+        </div>
+        <p className="muted">The phone keeps its own copy of your data, separate from this browser's, until cloud sync arrives. Move data between them with Export and Import backup.</p>
+      </section>
+
       <section className="panel">
         <h2>Status stages</h2>
         <div className="row-gap">{STATUSES.map((s) => <StatusPill key={s} status={s} />)}</div>
@@ -84,5 +97,61 @@ export default function Settings() {
         <p className="muted">Not enabled. Kept in view for a later phase.</p>
       </section>
     </>
+  );
+}
+
+const fmtBytes = (n: number) => (n < 1024 ** 2 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(1)} GB`);
+
+function AboutPanel({ lastBackupAt }: { lastBackupAt?: string }) {
+  const pwa = usePwa();
+  const [storage, setStorage] = useState<{ persisted?: boolean; usage?: number; quota?: number }>({});
+  const [check, setCheck] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const s = navigator.storage;
+      const [persisted, est] = await Promise.all([s?.persisted?.().catch(() => undefined), s?.estimate?.().catch(() => undefined)]);
+      if (alive) setStorage({ persisted, usage: est?.usage, quota: est?.quota });
+    })();
+    return () => { alive = false; };
+  }, []);
+
+  const onCheck = async () => {
+    setCheck("Checking…");
+    try {
+      const r = await checkForUpdate();
+      setCheck(
+        r === "updated" ? "A new version is ready. Use Reload at the bottom of the screen."
+        : r === "downloading" ? "A new version is still downloading. You'll see Reload when it's ready."
+        : r === "latest" ? "You're on the latest version."
+        : "Updates are checked automatically on the live site.",
+      );
+    } catch {
+      setCheck("Couldn't reach the server. Check your connection and try again.");
+    }
+  };
+  const built = new Date(__BUILD_DATE__);
+  const backupAge = daysAgo(lastBackupAt, Date.now());
+  const stale = !lastBackupAt || Date.now() - Date.parse(lastBackupAt) > 14 * 864e5;
+
+  return (
+    <section className="panel">
+      <h2>About this app</h2>
+      <dl className="meta">
+        <dt>Version</dt><dd className="mono">{__APP_VERSION__} · build {__BUILD_SHA__} · {built.toLocaleDateString("en-MY", { day: "numeric", month: "short", year: "numeric" })}</dd>
+        <dt>Address</dt><dd className="mono">{location.host}</dd>
+        <dt>Storage</dt>
+        <dd>{storage.persisted === undefined ? "—" : storage.persisted
+          ? <><span className="text-ok">Protected</span> <span className="muted">· the browser won't clear it to free space</span></>
+          : <><span className="text-warn">Not protected</span> <span className="muted">· the browser may clear it when space runs low. Installing the app usually fixes this.</span></>}</dd>
+        <dt>Used</dt><dd className="mono">{storage.usage !== undefined && storage.quota ? `${fmtBytes(storage.usage)} of ${fmtBytes(storage.quota)} available` : "—"}</dd>
+        <dt>Last backup</dt><dd className={stale ? "text-warn" : undefined}>{backupAge}</dd>
+        <dt>Offline</dt><dd>{!pwa.supported ? "Not supported in this browser" : pwa.offlineReady ? <span className="text-ok">Ready</span> : "Ready after the first full load"}</dd>
+      </dl>
+      <div className="row-gap">
+        <button type="button" className="btn ghost" onClick={onCheck}>Check for updates</button>
+        {check && <span className="muted" role="status">{check}</span>}
+      </div>
+    </section>
   );
 }
