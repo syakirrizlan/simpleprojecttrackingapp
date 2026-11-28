@@ -1,6 +1,6 @@
 import { db } from "../db/db";
 import { withDerivedProgress } from "../db/progress";
-import { PROJECT_TYPES, STATUSES, type Backup, type LogEntry, type Milestone, type Project } from "../types";
+import { PROJECT_TYPES, STATUSES, type Backup, type LogEntry, type Milestone, type Project, type Task } from "../types";
 import { todayIso } from "./format";
 
 function download(filename: string, content: string, type: string) {
@@ -14,13 +14,14 @@ function download(filename: string, content: string, type: string) {
 
 export async function buildBackup(): Promise<Backup> {
   // One read transaction so the three tables form a consistent snapshot.
-  return db.transaction("r", db.projects, db.milestones, db.logs, async () => ({
+  return db.transaction("r", [db.projects, db.milestones, db.tasks, db.logs], async () => ({
     app: "accumax-project-tracker" as const,
     version: 1 as const,
     exportedAt: new Date().toISOString(),
     projects: await db.projects.toArray(),
     milestones: await db.milestones.toArray(),
     logs: await db.logs.toArray(),
+    tasks: await db.tasks.toArray(),
   }));
 }
 
@@ -99,8 +100,18 @@ export function parseBackup(raw: unknown): Backup {
     return l as unknown as LogEntry;
   });
   if (new Set(milestones.map((m) => m.id)).size !== milestones.length) throw new Error("The backup contains duplicate milestone ids.");
+  // Tasks arrived in 0.3.0; older backups simply have none.
+  if (raw.tasks !== undefined && !Array.isArray(raw.tasks)) throw new Error("The backup's task list is not valid.");
+  const msProject = new Map(milestones.map((m) => [m.id!, m.projectId]));
+  const tasks = ((raw.tasks as unknown[] | undefined) ?? []).map((r, i) => {
+    if (!isObj(r) || !isNum(r.id) || !isNum(r.milestoneId) || !isNum(r.projectId)) throw new Error(`Task #${i + 1} in the backup is not a valid record.`);
+    if (msProject.get(r.milestoneId) !== r.projectId) throw new Error(`Task #${i + 1} belongs to a milestone that is not in the backup.`);
+    if (!isStr(r.title) || typeof r.done !== "boolean" || !isNum(r.order) || !isNum(r.createdAt)) throw new Error(`Task #${i + 1} in the backup has missing or invalid fields.`);
+    return r as unknown as Task;
+  });
+  if (new Set(tasks.map((t) => t.id)).size !== tasks.length) throw new Error("The backup contains duplicate task ids.");
   if (new Set(logs.map((l) => l.id)).size !== logs.length) throw new Error("The backup contains duplicate log entry ids.");
-  return { app: "accumax-project-tracker", version: 1, exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : "", projects, milestones, logs };
+  return { app: "accumax-project-tracker", version: 1, exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : "", projects, milestones, logs, tasks };
 }
 
 /** Replace all data with the backup's contents (atomic: all or nothing). */
@@ -112,10 +123,17 @@ export async function importBackup(file: File): Promise<number> {
     throw new Error("This file is not valid JSON. Choose a backup exported from this app.");
   }
   const backup = parseBackup(raw);
-  await db.transaction("rw", db.projects, db.milestones, db.logs, async () => {
-    await Promise.all([db.projects.clear(), db.milestones.clear(), db.logs.clear()]);
-    await db.projects.bulkAdd(backup.projects.map((p) => withDerivedProgress(p, backup.milestones.filter((m) => m.projectId === p.id))));
-    await db.milestones.bulkAdd(backup.milestones);
+  const tasks = backup.tasks ?? [];
+  // A milestone with tasks is done exactly when all its tasks are (D1), whatever the file says.
+  const milestones = backup.milestones.map((m) => {
+    const own = tasks.filter((t) => t.milestoneId === m.id);
+    return own.length ? { ...m, done: own.every((t) => t.done) } : m;
+  });
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs], async () => {
+    await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.logs.clear()]);
+    await db.projects.bulkAdd(backup.projects.map((p) => withDerivedProgress(p, milestones.filter((m) => m.projectId === p.id))));
+    await db.milestones.bulkAdd(milestones);
+    await db.tasks.bulkAdd(tasks);
     await db.logs.bulkAdd(backup.logs);
   });
   return backup.projects.length;

@@ -65,7 +65,10 @@ src/
 
 - **Project**: code, title, description, client (text), type, status, techTags[], site, links[], startDate, dueDate, progress, manualProgress
 - **Milestone**: projectId, title, dueDate, done, order
+- **Task** (0.3.0): projectId, milestoneId, title, done, order
 - **LogEntry**: projectId, date, note
+
+**Tasks** sit inside milestones. A milestone with tasks is done exactly when all its tasks are done: ticking the last task ticks it, and an open task reopens it. Ticking such a milestone by hand ticks its open tasks (with Undo). Unticking it is refused, because its tasks decide.
 
 **Progress** is the share of milestones done. A project with no milestones uses `manualProgress`, set with a slider. `repo.ts` keeps `progress` up to date on every write.
 
@@ -94,11 +97,12 @@ Data stays in one browser on one device. Use **Settings → Export JSON backup**
 ## Editing
 
 - **Projects:** New project / Edit open a side drawer. Codes auto-fill as the next `ACX-YYYY-NNN`. Delete asks for confirmation and lists what goes.
-- **Milestones:** add, tick, rename (✎), delete with undo. Reorder by dragging the grip (mouse, touch or keyboard: Space, ↑ ↓, Space) or with the ↑ ↓ buttons.
+- **Tasks:** click a milestone's task count (or "+ tasks") to open its checklist. Add, tick, rename, reorder and delete tasks (with undo).
+- **Milestones:** add, tick, rename (✎), delete with undo (its tasks come back too). Reorder by dragging the grip (mouse, touch or keyboard: Space, ↑ ↓, Space) or with the ↑ ↓ buttons.
 - **Work log:** write a note and press Ctrl/⌘ + Enter. Delete with undo.
 - **Status:** change it on the project page or the board (drag, "Move to" menu, or keyboard: Space, ← →, Space). Completing a project asks whether to tick its open milestones. Every status change can be undone.
 
 ## Roadmap
 
-- **Phase 2:** tasks per milestone, timeline view, markdown tech notes, attachments
+- **Phase 2:** ~~2a tasks per milestone~~ (0.3.0), 2b Markdown tech notes, 2c timeline view, 2d attachments with .zip backups
 - **Phase 3 (KIV):** cloud sync, reminders, weekly summary

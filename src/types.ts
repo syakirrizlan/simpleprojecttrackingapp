@@ -60,6 +60,17 @@ export interface Milestone {
   order: number;
 }
 
+/** A checklist item inside a milestone (Phase 2a). */
+export interface Task {
+  id?: number;
+  projectId: number;
+  milestoneId: number;
+  title: string;
+  done: boolean;
+  order: number;
+  createdAt: number;
+}
+
 export interface LogEntry {
   id?: number;
   projectId: number;
@@ -77,6 +88,8 @@ export interface Backup {
   projects: Project[];
   milestones: Milestone[];
   logs: LogEntry[];
+  /** Added in 0.3.0; older backups have none. */
+  tasks?: Task[];
 }
 
 /** Editable fields of a project, as filled in by the form. */

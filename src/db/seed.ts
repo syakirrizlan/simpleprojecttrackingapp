@@ -1,6 +1,13 @@
 import { db } from "./db";
 import { withDerivedProgress } from "./progress";
 import type { LogEntry, Milestone, Project } from "../types";
+
+/** Sample checklists, keyed by milestone title (new installs only). */
+const SAMPLE_TASKS: Record<string, [string, boolean][]> = {
+  "Requirements & tag list": [["Collect PLC programs", true], ["Export tag database", true], ["Agree naming convention", true]],
+  "Dashboard build": [["OPC UA subscriptions for line 2", true], ["Fix 6 Bad-quality tags", false], ["Grafana panels: OEE, downtime", false], ["Alarm thresholds review", false]],
+  "Sensor install": [["Mount probes on boiler 1", false], ["Mount probes on boiler 2", false], ["Gateway on site power", false]],
+};
 import { addDays, todayIso } from "../lib/format";
 
 const SEEDED_KEY = "sampleSeeded";
@@ -83,7 +90,7 @@ function sampleProjects(): SeedProject[] {
 
 /** Insert sample data once, on first launch only. Does nothing if the user cleared it. */
 export async function seedIfFirstRun() {
-  await db.transaction("rw", [db.projects, db.milestones, db.logs, db.meta], async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs, db.meta], async () => {
     if (await db.meta.get(SEEDED_KEY)) return;
     await db.meta.put({ key: SEEDED_KEY, value: true });
     if ((await db.projects.count()) > 0) return;
@@ -96,15 +103,20 @@ async function insertSamples() {
   for (const { milestones, logs, ...p } of sampleProjects()) {
     // Progress follows milestones; the hand-set value is kept for when milestones are removed.
     const projectId = await db.projects.add(withDerivedProgress({ ...p, sample: true, createdAt: now, updatedAt: now }, milestones));
-    await db.milestones.bulkAdd(milestones.map((m, i) => ({ ...m, projectId, order: i })));
+    const msIds = await db.milestones.bulkAdd(milestones.map((m, i) => ({ ...m, projectId, order: i })), { allKeys: true });
+    for (const [i, m] of milestones.entries()) {
+      const tasks = SAMPLE_TASKS[m.title];
+      if (tasks) await db.tasks.bulkAdd(tasks.map(([title, done], order) => ({ projectId, milestoneId: msIds[i] as number, title, done, order, createdAt: now })));
+    }
     await db.logs.bulkAdd(logs.map((l) => ({ ...l, projectId, createdAt: now })));
   }
 }
 
-/** Remove only the sample projects (and their milestones and logs). */
+/** Remove only the sample projects (and their milestones, tasks and logs). */
 export async function clearSamples() {
-  await db.transaction("rw", db.projects, db.milestones, db.logs, async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs], async () => {
     const ids = (await db.projects.filter((p) => p.sample === true).primaryKeys()) as number[];
+    await db.tasks.where("projectId").anyOf(ids).delete();
     await db.milestones.where("projectId").anyOf(ids).delete();
     await db.logs.where("projectId").anyOf(ids).delete();
     await db.projects.bulkDelete(ids);

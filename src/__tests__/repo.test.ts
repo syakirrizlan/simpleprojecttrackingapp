@@ -10,7 +10,7 @@ const draft = (over: Partial<ProjectDraft> = {}): ProjectDraft => ({
 });
 
 beforeEach(async () => {
-  await Promise.all([db.projects.clear(), db.milestones.clear(), db.logs.clear(), db.meta.clear()]);
+  await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.logs.clear(), db.meta.clear()]);
 });
 
 const ms = (projectId: number) => db.milestones.where("projectId").equals(projectId).sortBy("order");
@@ -128,7 +128,7 @@ describe("status (D4)", () => {
     await repo.updateMilestone(a, { done: true });
 
     const ticked = await repo.setStatus(id, "completed", { completeOpenMilestones: true });
-    expect(ticked).toHaveLength(1);
+    expect(ticked.milestones).toHaveLength(1);
     let p = (await db.projects.get(id))!;
     expect([p.status, p.progress]).toEqual(["completed", 100]);
 

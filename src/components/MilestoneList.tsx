@@ -2,14 +2,27 @@ import { useEffect, useRef, useState } from "react";
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { addMilestone, deleteMilestone, reorderMilestones, restoreMilestone, updateMilestone } from "../db/repo";
+import { addMilestone, deleteMilestone, reorderMilestones, restoreMilestone, untickTasks, updateMilestone } from "../db/repo";
 import { formatDate, isOverdue } from "../lib/format";
 import { ValidationError } from "../lib/validate";
-import type { Milestone } from "../types";
+import type { Milestone, Task } from "../types";
+import { TaskList } from "./TaskList";
 import { useToast } from "./Toast";
 
-export function MilestoneList({ projectId, milestones }: { projectId: number; milestones: Milestone[] }) {
+export function MilestoneList({ projectId, milestones, tasks }: { projectId: number; milestones: Milestone[]; tasks: Task[] }) {
   const toast = useToast();
+  const tasksByMs = new Map<number, Task[]>();
+  for (const t of [...tasks].sort((a, b) => a.order - b.order)) {
+    const list = tasksByMs.get(t.milestoneId) ?? [];
+    list.push(t);
+    tasksByMs.set(t.milestoneId, list);
+  }
+  // Open the current milestone's checklist by default; the rest start closed.
+  const [open, setOpen] = useState<Set<number>>(() => {
+    const cur = milestones.find((m) => !m.done);
+    return new Set(cur && tasks.some((t) => t.milestoneId === cur.id) ? [cur.id!] : []);
+  });
+  const toggleOpen = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   // Optimistic order so a drop doesn't flicker back while the write completes.
   const [pending, setPending] = useState<number[] | null>(null);
   const byId = new Map(milestones.map((m) => [m.id!, m]));
@@ -48,7 +61,10 @@ export function MilestoneList({ projectId, milestones }: { projectId: number; mi
   const remove = async (m: Milestone) => {
     try {
       const removed = await deleteMilestone(m.id!);
-      if (removed) toast.show(`Deleted "${removed.title}"`, { undo: () => restoreMilestone(removed) });
+      if (removed) {
+        const n = removed.tasks.length;
+        toast.show(`Deleted "${removed.milestone.title}"${n ? ` and ${n} task${n > 1 ? "s" : ""}` : ""}`, { undo: () => restoreMilestone(removed) });
+      }
     } catch (e) {
       toast.error(e);
     }
@@ -64,6 +80,7 @@ export function MilestoneList({ projectId, milestones }: { projectId: number; mi
             <ol className="ms-list" aria-label="Milestones">
               {items.map((m, i) => (
                 <MilestoneRow key={m.id} m={m} isCurrent={m === current} first={i === 0} last={i === items.length - 1}
+                  tasks={tasksByMs.get(m.id!) ?? []} expanded={open.has(m.id!)} onToggleTasks={() => toggleOpen(m.id!)}
                   onUp={() => move(i, i - 1)} onDown={() => move(i, i + 1)} onDelete={() => remove(m)} />
               ))}
             </ol>
@@ -75,8 +92,9 @@ export function MilestoneList({ projectId, milestones }: { projectId: number; mi
   );
 }
 
-function MilestoneRow({ m, isCurrent, first, last, onUp, onDown, onDelete }: {
-  m: Milestone; isCurrent: boolean; first: boolean; last: boolean; onUp: () => void; onDown: () => void; onDelete: () => void;
+function MilestoneRow({ m, isCurrent, first, last, tasks, expanded, onToggleTasks, onUp, onDown, onDelete }: {
+  m: Milestone; isCurrent: boolean; first: boolean; last: boolean; tasks: Task[]; expanded: boolean; onToggleTasks: () => void;
+  onUp: () => void; onDown: () => void; onDelete: () => void;
 }) {
   const toast = useToast();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: m.id! });
@@ -100,11 +118,21 @@ function MilestoneRow({ m, isCurrent, first, last, onUp, onDown, onDelete }: {
   };
   // Show the tick immediately; the live query confirms it a moment later.
   const [optimisticDone, setOptimisticDone] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (optimisticDone !== null && m.done === optimisticDone) setOptimisticDone(null);
+  }, [m.done, optimisticDone]);
   const toggle = async (done: boolean) => {
     setOptimisticDone(done);
-    try { await updateMilestone(m.id!, { done }); } catch (e) { toast.error(e); } finally { setOptimisticDone(null); }
+    try {
+      const ticked = await updateMilestone(m.id!, { done });
+      if (ticked.length) toast.show(`Ticked "${m.title}" and its ${ticked.length} open task${ticked.length > 1 ? "s" : ""}`, { undo: () => untickTasks(ticked) });
+    } catch (e) {
+      setOptimisticDone(null);
+      toast.error(e);
+    }
   };
   const done = optimisticDone ?? m.done;
+  const doneCount = tasks.filter((t) => t.done).length;
 
   const cls = ["ms", done && "done", isCurrent && "current", isDragging && "dragging"].filter(Boolean).join(" ");
   return (
@@ -122,14 +150,29 @@ function MilestoneRow({ m, isCurrent, first, last, onUp, onDown, onDelete }: {
       ) : (
         <>
           <label htmlFor={`ms-${m.id}`} className="ms-title">{m.title}</label>
-          <span className={`mono ms-date${!done && isOverdue(m.dueDate) ? " text-danger" : " muted"}`}>{formatDate(m.dueDate)}</span>
+          <span className="ms-meta">
+            <button type="button" className={`task-toggle${tasks.length ? "" : " empty"}`} aria-expanded={expanded}
+              aria-controls={`tasks-${m.id}`} onClick={onToggleTasks}
+              aria-label={tasks.length ? `${doneCount} of ${tasks.length} tasks done. ${expanded ? "Hide" : "Show"} tasks for ${m.title}` : `Add tasks to ${m.title}`}>
+              {tasks.length ? (
+                <><span className="mini-bar" aria-hidden="true"><i style={{ width: `${(doneCount / tasks.length) * 100}%` }} /></span>{doneCount}/{tasks.length}</>
+              ) : "+ tasks"}
+              <span className="chev" aria-hidden="true">▸</span>
+            </button>
+            <span className={`mono ms-date${!done && isOverdue(m.dueDate) ? " text-danger" : " muted"}`}>{formatDate(m.dueDate)}</span>
+          </span>
           <span className="ms-ctl">
             <button ref={editBtn} type="button" className="icon-btn" aria-label={`Edit ${m.title}`} onClick={() => setEditing(true)}>✎</button>
-            <button type="button" className="icon-btn" aria-label={`Move ${m.title} up`} disabled={first} onClick={onUp}>↑</button>
-            <button type="button" className="icon-btn" aria-label={`Move ${m.title} down`} disabled={last} onClick={onDown}>↓</button>
+            <button type="button" className="icon-btn move-btn" aria-label={`Move ${m.title} up`} disabled={first} onClick={onUp}>↑</button>
+            <button type="button" className="icon-btn move-btn" aria-label={`Move ${m.title} down`} disabled={last} onClick={onDown}>↓</button>
             <button type="button" className="icon-btn" aria-label={`Delete ${m.title}`} onClick={onDelete}>×</button>
           </span>
         </>
+      )}
+      {expanded && (
+        <div className="ms-tasks" id={`tasks-${m.id}`}>
+          <TaskList milestone={m} tasks={tasks} />
+        </div>
       )}
     </li>
   );

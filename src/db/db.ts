@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { LogEntry, Milestone, Project } from "../types";
+import type { LogEntry, Milestone, Project, Task } from "../types";
 import { withDerivedProgress } from "./progress";
 
 interface MetaRow {
@@ -11,6 +11,7 @@ class TrackerDB extends Dexie {
   projects!: Table<Project, number>;
   milestones!: Table<Milestone, number>;
   logs!: Table<LogEntry, number>;
+  tasks!: Table<Task, number>;
   meta!: Table<MetaRow, string>;
 
   constructor() {
@@ -30,6 +31,8 @@ class TrackerDB extends Dexie {
         Object.assign(p, withDerivedProgress(p, milestones.filter((m) => m.projectId === p.id)));
       });
     });
+    // v3 (Phase 2a): tasks inside milestones.
+    this.version(3).stores({ tasks: "++id, milestoneId, projectId" });
   }
 }
 

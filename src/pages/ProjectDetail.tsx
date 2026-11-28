@@ -30,15 +30,16 @@ export default function ProjectDetail() {
   const [committed, setCommitted] = useState<number | null>(null);
 
   const data = useLiveQuery(async () => {
-    if (!Number.isInteger(id)) return { project: undefined, milestones: [], logs: [] };
-    const [project, milestones, logs] = await Promise.all([
+    if (!Number.isInteger(id)) return { project: undefined, milestones: [], logs: [], tasks: [] };
+    const [project, milestones, logs, tasks] = await Promise.all([
       db.projects.get(id),
       db.milestones.where("projectId").equals(id).sortBy("order"),
       db.logs.where("projectId").equals(id).toArray(),
+      db.tasks.where("projectId").equals(id).toArray(),
     ]);
     // Newest first; same-day entries by time added.
     logs.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
-    return { project, milestones, logs };
+    return { project, milestones, logs, tasks };
   }, [id]);
   // Keep showing the dragged value until the live query reports it, so the slider doesn't snap back.
   const liveProgress = data?.project?.progress;
@@ -47,7 +48,7 @@ export default function ProjectDetail() {
   }, [liveProgress, committed]);
   if (!data) return null;
 
-  const { project: p, milestones, logs } = data;
+  const { project: p, milestones, logs, tasks } = data;
   const commitManual = () => {
     if (manual === null || manual === committed) return;
     const v = manual;
@@ -105,7 +106,7 @@ export default function ProjectDetail() {
       <div className="detail-grid">
         <section className="panel">
           <h2 className="panel-title">Milestones {milestones.length > 0 && <span className="num">{done} of {milestones.length} done</span>}</h2>
-          <MilestoneList projectId={p.id!} milestones={milestones} />
+          <MilestoneList projectId={p.id!} milestones={milestones} tasks={tasks} />
         </section>
 
         <section className="panel">
@@ -163,7 +164,7 @@ export default function ProjectDetail() {
         <ConfirmDialog title={`Delete ${p.title}?`} confirmLabel="Delete project" danger onConfirm={doDelete} onCancel={() => setConfirmDelete(false)}>
           <ul className="dialog-list">
             <li>The project {p.code}</li>
-            <li>{milestones.length} milestone{milestones.length === 1 ? "" : "s"}</li>
+            <li>{milestones.length} milestone{milestones.length === 1 ? "" : "s"}{tasks.length ? ` with ${tasks.length} task${tasks.length === 1 ? "" : "s"}` : ""}</li>
             <li>{logs.length} log entr{logs.length === 1 ? "y" : "ies"}</li>
           </ul>
           <p className="muted">This can't be undone. Export a backup in Settings first if you might need it.</p>

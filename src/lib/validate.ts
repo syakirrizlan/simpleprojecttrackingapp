@@ -95,3 +95,10 @@ export function validateLog(note: string, date: string): FieldErrors {
   if (!date || !isIsoDate(date)) e.date = "Pick a date.";
   return e;
 }
+
+export function validateTask(title: string): FieldErrors {
+  const t = title.trim();
+  if (!t) return { title: "Give the task a title." };
+  if (t.length > LIMITS.title) return { title: `Keep the task under ${LIMITS.title} characters.` };
+  return {};
+}

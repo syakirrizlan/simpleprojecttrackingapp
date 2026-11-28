@@ -20,7 +20,7 @@ describe("progress rule", () => {
 
 describe("import fix-up", () => {
   beforeEach(async () => {
-    await Promise.all([db.projects.clear(), db.milestones.clear(), db.logs.clear(), db.meta.clear()]);
+    await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.logs.clear(), db.meta.clear()]);
   });
 
   it("recomputes progress for projects from an older backup", async () => {
