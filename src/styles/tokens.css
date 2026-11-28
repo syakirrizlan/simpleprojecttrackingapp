@@ -12,6 +12,7 @@
   --radius: 12px; --radius-sm: 8px;
   --shadow: 0 1px 2px rgb(20 30 60 / 6%);
   --scrim: rgb(15 20 32 / 45%);
+  --code-bg: #f3f4f8;
   --shadow-lg: 0 18px 48px -12px rgb(20 30 60 / 35%);
   color-scheme: light;
 }
@@ -23,6 +24,7 @@
     --red: #f07c74; --red-soft: #3d1c1a; --violet: #a891ff; --violet-soft: #2a2450;
     --shadow: none;
     --scrim: rgb(0 0 0 / 60%);
+    --code-bg: #121826;
     --shadow-lg: 0 18px 48px -12px rgb(0 0 0 / 60%);
     color-scheme: dark;
   }

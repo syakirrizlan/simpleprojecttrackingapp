@@ -9,9 +9,9 @@ import { NewProjectButton } from "../components/NewProjectButton";
 import { byDueDate, formatDate, isProjectOverdue } from "../lib/format";
 import { STATUSES, STATUS_LABEL, type Project, type Status } from "../types";
 
-function matches(p: Project, q: string) {
+function matches(p: Project, q: string, noteText = "") {
   if (!q) return true;
-  const hay = [p.code, p.title, p.client, p.type, p.site, ...p.techTags].join(" ").toLowerCase();
+  const hay = [p.code, p.title, p.client, p.type, p.site, ...p.techTags, noteText].join(" ").toLowerCase();
   return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -22,6 +22,12 @@ export default function Projects() {
   const status: Status | "all" = STATUSES.includes(rawStatus as Status) ? (rawStatus as Status) : "all";
   const q = params.get("q") ?? "";
   const projects = useLiveQuery(() => db.projects.toArray().then((ps) => ps.sort(byDueDate)));
+  // Search also looks inside tech notes (titles and text).
+  const noteText = useLiveQuery(async () => {
+    const map = new Map<number, string>();
+    await db.notes.each((n) => map.set(n.projectId, (map.get(n.projectId) ?? "") + " " + n.title + " " + n.body));
+    return map;
+  }) ?? new Map<number, string>();
   if (!projects) return null;
 
   const setParam = (key: string, value: string) => {
@@ -30,7 +36,7 @@ export default function Projects() {
     else next.set(key, value);
     setParams(next, { replace: true });
   };
-  const rows = projects.filter((p) => (status === "all" || p.status === status) && matches(p, q));
+  const rows = projects.filter((p) => (status === "all" || p.status === status) && matches(p, q, noteText.get(p.id!)));
 
   return (
     <>
@@ -41,7 +47,7 @@ export default function Projects() {
             id="project-search"
             type="search"
             className="input"
-            placeholder="Search title, code, tech tag"
+            placeholder="Search projects and notes"
             aria-label="Search projects"
             value={q}
             onChange={(e) => setParam("q", e.target.value)}

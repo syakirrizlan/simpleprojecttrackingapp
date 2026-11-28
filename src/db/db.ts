@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { LogEntry, Milestone, Project, Task } from "../types";
+import type { LogEntry, Milestone, Note, Project, Task } from "../types";
 import { withDerivedProgress } from "./progress";
 
 interface MetaRow {
@@ -12,6 +12,7 @@ class TrackerDB extends Dexie {
   milestones!: Table<Milestone, number>;
   logs!: Table<LogEntry, number>;
   tasks!: Table<Task, number>;
+  notes!: Table<Note, number>;
   meta!: Table<MetaRow, string>;
 
   constructor() {
@@ -33,6 +34,8 @@ class TrackerDB extends Dexie {
     });
     // v3 (Phase 2a): tasks inside milestones.
     this.version(3).stores({ tasks: "++id, milestoneId, projectId" });
+    // v4 (Phase 2b): Markdown tech notes.
+    this.version(4).stores({ notes: "++id, projectId, updatedAt" });
   }
 }
 

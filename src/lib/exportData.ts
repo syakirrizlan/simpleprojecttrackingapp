@@ -1,6 +1,6 @@
 import { db } from "../db/db";
 import { withDerivedProgress } from "../db/progress";
-import { PROJECT_TYPES, STATUSES, type Backup, type LogEntry, type Milestone, type Project, type Task } from "../types";
+import { PROJECT_TYPES, STATUSES, type Backup, type LogEntry, type Milestone, type Note, type Project, type Task } from "../types";
 import { todayIso } from "./format";
 
 function download(filename: string, content: string, type: string) {
@@ -14,7 +14,7 @@ function download(filename: string, content: string, type: string) {
 
 export async function buildBackup(): Promise<Backup> {
   // One read transaction so the three tables form a consistent snapshot.
-  return db.transaction("r", [db.projects, db.milestones, db.tasks, db.logs], async () => ({
+  return db.transaction("r", [db.projects, db.milestones, db.tasks, db.notes, db.logs], async () => ({
     app: "accumax-project-tracker" as const,
     version: 1 as const,
     exportedAt: new Date().toISOString(),
@@ -22,6 +22,7 @@ export async function buildBackup(): Promise<Backup> {
     milestones: await db.milestones.toArray(),
     logs: await db.logs.toArray(),
     tasks: await db.tasks.toArray(),
+    notes: await db.notes.toArray(),
   }));
 }
 
@@ -110,8 +111,16 @@ export function parseBackup(raw: unknown): Backup {
     return r as unknown as Task;
   });
   if (new Set(tasks.map((t) => t.id)).size !== tasks.length) throw new Error("The backup contains duplicate task ids.");
+  // Notes arrived in 0.4.0; older backups simply have none.
+  if (raw.notes !== undefined && !Array.isArray(raw.notes)) throw new Error("The backup's note list is not valid.");
+  const notes = ((raw.notes as unknown[] | undefined) ?? []).map((r, i) => {
+    const n = child("Note", r, i);
+    if (!isStr(n.title) || !isStr(n.body) || !isNum(n.createdAt) || !isNum(n.updatedAt)) throw new Error(`Note #${i + 1} in the backup has missing or invalid fields.`);
+    return n as unknown as Note;
+  });
+  if (new Set(notes.map((n) => n.id)).size !== notes.length) throw new Error("The backup contains duplicate note ids.");
   if (new Set(logs.map((l) => l.id)).size !== logs.length) throw new Error("The backup contains duplicate log entry ids.");
-  return { app: "accumax-project-tracker", version: 1, exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : "", projects, milestones, logs, tasks };
+  return { app: "accumax-project-tracker", version: 1, exportedAt: isStr(raw.exportedAt) ? raw.exportedAt : "", projects, milestones, logs, tasks, notes };
 }
 
 /** Replace all data with the backup's contents (atomic: all or nothing). */
@@ -129,11 +138,12 @@ export async function importBackup(file: File): Promise<number> {
     const own = tasks.filter((t) => t.milestoneId === m.id);
     return own.length ? { ...m, done: own.every((t) => t.done) } : m;
   });
-  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs], async () => {
-    await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.logs.clear()]);
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.logs], async () => {
+    await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.notes.clear(), db.logs.clear()]);
     await db.projects.bulkAdd(backup.projects.map((p) => withDerivedProgress(p, milestones.filter((m) => m.projectId === p.id))));
     await db.milestones.bulkAdd(milestones);
     await db.tasks.bulkAdd(tasks);
+    await db.notes.bulkAdd(backup.notes ?? []);
     await db.logs.bulkAdd(backup.logs);
   });
   return backup.projects.length;

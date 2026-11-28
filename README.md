@@ -42,9 +42,10 @@ src/
 ├─ lib/
 │  ├─ format.ts          dates (local time zone), overdue checks
 │  ├─ validate.ts        form rules, ValidationError with field messages
+│  ├─ markdown.ts        Markdown → sanitised HTML (marked + DOMPurify)
 │  ├─ projectCode.ts     next ACX-YYYY-NNN
 │  └─ exportData.ts      JSON backup / import, CSV export
-├─ components/           ProjectForm (drawer), MilestoneList, LogComposer, Modal,
+├─ components/           ProjectForm (drawer), MilestoneList, TaskList, NotesTab (lazy), LogComposer, Modal,
 │                        ConfirmDialog, Toast (undo), TagInput, useStatusChange, …
 ├─ pages/                Dashboard, Projects, Board, ProjectDetail, Settings, NotFound
 ├─ styles/               tokens.css (light/dark), app.css
@@ -66,6 +67,7 @@ src/
 - **Project**: code, title, description, client (text), type, status, techTags[], site, links[], startDate, dueDate, progress, manualProgress
 - **Milestone**: projectId, title, dueDate, done, order
 - **Task** (0.3.0): projectId, milestoneId, title, done, order
+- **Note** (0.4.0): projectId, title, body (Markdown), createdAt, updatedAt
 - **LogEntry**: projectId, date, note
 
 **Tasks** sit inside milestones. A milestone with tasks is done exactly when all its tasks are done: ticking the last task ticks it, and an open task reopens it. Ticking such a milestone by hand ticks its open tasks (with Undo). Unticking it is refused, because its tasks decide.
@@ -99,10 +101,11 @@ Data stays in one browser on one device. Use **Settings → Export JSON backup**
 - **Projects:** New project / Edit open a side drawer. Codes auto-fill as the next `ACX-YYYY-NNN`. Delete asks for confirmation and lists what goes.
 - **Tasks:** click a milestone's task count (or "+ tasks") to open its checklist. Add, tick, rename, reorder and delete tasks (with undo).
 - **Milestones:** add, tick, rename (✎), delete with undo (its tasks come back too). Reorder by dragging the grip (mouse, touch or keyboard: Space, ↑ ↓, Space) or with the ↑ ↓ buttons.
+- **Tech notes:** project page → Notes tab. Several titled notes per project, written in Markdown (tables, code blocks, `- [ ]` checklists). Write / Split / Preview views; search inside the project's notes, and the Projects search also matches note text. Notes autosave as you type; a draft kept in local storage survives a sudden reload or closed tab. Each note has its own link (`?tab=notes&note=ID`). Markdown is rendered with marked and sanitised with DOMPurify; scripts, event handlers, images, iframes and `javascript:` links are removed, and the CSP blocks inline script as a second layer.
 - **Work log:** write a note and press Ctrl/⌘ + Enter. Delete with undo.
 - **Status:** change it on the project page or the board (drag, "Move to" menu, or keyboard: Space, ← →, Space). Completing a project asks whether to tick its open milestones. Every status change can be undone.
 
 ## Roadmap
 
-- **Phase 2:** ~~2a tasks per milestone~~ (0.3.0), 2b Markdown tech notes, 2c timeline view, 2d attachments with .zip backups
+- **Phase 2:** ~~2a tasks per milestone~~ (0.3.0), ~~2b Markdown tech notes~~ (0.4.0), 2c timeline view, 2d attachments with .zip backups
 - **Phase 3 (KIV):** cloud sync, reminders, weekly summary

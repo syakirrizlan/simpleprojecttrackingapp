@@ -10,7 +10,7 @@ const draft = (over: Partial<ProjectDraft> = {}): ProjectDraft => ({
 });
 
 beforeEach(async () => {
-  await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.logs.clear(), db.meta.clear()]);
+  await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.notes.clear(), db.logs.clear(), db.meta.clear()]);
 });
 
 const ms = (projectId: number) => db.milestones.where("projectId").equals(projectId).sortBy("order");

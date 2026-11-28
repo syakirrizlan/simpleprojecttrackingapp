@@ -14,7 +14,7 @@ const proj = (id: number) => db.projects.get(id).then((p) => p!);
 const tasksOf = (mid: number) => db.tasks.where("milestoneId").equals(mid).sortBy("order");
 
 beforeEach(async () => {
-  await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.logs.clear(), db.meta.clear()]);
+  await Promise.all([db.projects.clear(), db.milestones.clear(), db.tasks.clear(), db.notes.clear(), db.logs.clear(), db.meta.clear()]);
 });
 
 async function setup() {

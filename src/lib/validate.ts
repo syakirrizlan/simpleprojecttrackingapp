@@ -1,6 +1,6 @@
 import { PROJECT_TYPES, STATUSES, type ProjectDraft } from "../types";
 
-export const LIMITS = { title: 120, code: 32, text: 200, description: 4000, note: 8000, tag: 40, tags: 30, links: 20 } as const;
+export const LIMITS = { noteBody: 200_000, title: 120, code: 32, text: 200, description: 4000, note: 8000, tag: 40, tags: 30, links: 20 } as const;
 
 /** Field key → message. Link errors use keys "link0", "link1", … */
 export type FieldErrors = Record<string, string>;
@@ -101,4 +101,12 @@ export function validateTask(title: string): FieldErrors {
   if (!t) return { title: "Give the task a title." };
   if (t.length > LIMITS.title) return { title: `Keep the task under ${LIMITS.title} characters.` };
   return {};
+}
+
+export function validateNote(title: string, body: string): FieldErrors {
+  const e: FieldErrors = {};
+  if (!title.trim()) e.title = "Give the note a title.";
+  else if (title.trim().length > LIMITS.title) e.title = `Keep the title under ${LIMITS.title} characters.`;
+  if (body.length > LIMITS.noteBody) e.body = "This note is too long. Split it into two notes.";
+  return e;
 }

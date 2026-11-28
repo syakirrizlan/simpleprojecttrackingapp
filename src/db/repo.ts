@@ -4,10 +4,10 @@
  * Pages read through useLiveQuery, so they refresh on their own after a write.
  */
 import { db } from "./db";
-import type { LogEntry, Milestone, Project, ProjectDraft, Status, Task } from "../types";
+import type { LogEntry, Milestone, Note, Project, ProjectDraft, Status, Task } from "../types";
 import { clampProgress } from "../lib/format";
 import { deriveProgress } from "./progress";
-import { normaliseDraft, validateLog, validateMilestone, validateProject, validateTask, ValidationError } from "../lib/validate";
+import { normaliseDraft, validateLog, validateMilestone, validateNote, validateProject, validateTask, ValidationError } from "../lib/validate";
 
 const now = () => Date.now();
 
@@ -72,10 +72,11 @@ export async function updateProject(id: number, draft: ProjectDraft): Promise<vo
   });
 }
 
-/** Delete a project with its milestones, tasks and log entries. */
+/** Delete a project with its milestones, tasks, notes and log entries. */
 export async function deleteProject(id: number): Promise<void> {
-  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs], async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.logs], async () => {
     await db.tasks.where("projectId").equals(id).delete();
+    await db.notes.where("projectId").equals(id).delete();
     await db.milestones.where("projectId").equals(id).delete();
     await db.logs.where("projectId").equals(id).delete();
     await db.projects.delete(id);
@@ -281,6 +282,53 @@ export async function reorderTasks(milestoneId: number, orderedIds: number[]): P
     const same = current.length === orderedIds.length && current.every((k) => orderedIds.includes(k as number));
     if (!same) throw new Error("The task list changed. Try again.");
     await db.tasks.bulkUpdate(orderedIds.map((key, order) => ({ key, changes: { order } })));
+  });
+}
+
+// ---------- notes (Phase 2b) ----------
+
+export async function createNote(projectId: number, title = "Untitled note", body = ""): Promise<number> {
+  const errors = validateNote(title, body);
+  if (Object.keys(errors).length) throw new ValidationError(errors);
+  return db.transaction("rw", [db.projects, db.milestones, db.notes], async () => {
+    await requireProject(projectId);
+    const t = now();
+    const id = await db.notes.add({ projectId, title: title.trim(), body, createdAt: t, updatedAt: t });
+    await touch(projectId);
+    return id;
+  });
+}
+
+/** Save a note's title and/or body (used by autosave). Unchanged values are not rewritten. */
+export async function updateNote(id: number, changes: Partial<Pick<Note, "title" | "body">>): Promise<void> {
+  await db.transaction("rw", [db.projects, db.milestones, db.notes], async () => {
+    const n = await db.notes.get(id);
+    if (!n) throw new Error("This note no longer exists.");
+    const title = changes.title !== undefined ? changes.title.trim() : n.title;
+    const body = changes.body ?? n.body;
+    const errors = validateNote(title, body);
+    if (Object.keys(errors).length) throw new ValidationError(errors);
+    if (title === n.title && body === n.body) return;
+    await db.notes.update(id, { title, body, updatedAt: now() });
+    await touch(n.projectId);
+  });
+}
+
+export async function deleteNote(id: number): Promise<Note | undefined> {
+  return db.transaction("rw", [db.projects, db.milestones, db.notes], async () => {
+    const n = await db.notes.get(id);
+    if (!n) return undefined;
+    await db.notes.delete(id);
+    await touch(n.projectId);
+    return n;
+  });
+}
+
+export async function restoreNote(n: Note): Promise<void> {
+  await db.transaction("rw", [db.projects, db.milestones, db.notes], async () => {
+    if (!(await db.projects.get(n.projectId))) return;
+    await db.notes.put(n);
+    await touch(n.projectId);
   });
 }
 

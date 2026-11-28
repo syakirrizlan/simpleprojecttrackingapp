@@ -2,6 +2,35 @@ import { db } from "./db";
 import { withDerivedProgress } from "./progress";
 import type { LogEntry, Milestone, Project } from "../types";
 
+/** Sample tech note, keyed by project code (new installs only). */
+const SAMPLE_NOTES: Record<string, { title: string; body: string }[]> = {
+  "ACX-SAMPLE-001": [
+    {
+      title: "Network & IP plan",
+      body: [
+        "# Network & IP plan",
+        "",
+        "Gateway sits on **VLAN 30** (OT DMZ). Only port `4840` is open from the PLC VLAN.",
+        "",
+        "| Device | IP | Notes |",
+        "|---|---|---|",
+        "| Edge PC | 10.30.0.10 | Node-RED, InfluxDB |",
+        "| PLC Line 2 | 10.20.2.11 | OPC UA enabled |",
+        "",
+        "## Checklist",
+        "- [x] Firewall rule approved",
+        "- [ ] NTP pointing at 10.30.0.1",
+        "",
+        "```bash",
+        "# test the OPC UA endpoint from the edge PC",
+        "opcua-client --url opc.tcp://10.20.2.11:4840 --browse ns=3",
+        "```",
+      ].join("\n"),
+    },
+    { title: "Tag naming convention", body: "# Tag naming\n\n`Area_Line_Equipment_Signal`, e.g. `PKG_L2_FILLER_SPEED`.\n\n- Units go in the description, not the name\n- Booleans end in `_ON` or `_ALM`" },
+  ],
+};
+
 /** Sample checklists, keyed by milestone title (new installs only). */
 const SAMPLE_TASKS: Record<string, [string, boolean][]> = {
   "Requirements & tag list": [["Collect PLC programs", true], ["Export tag database", true], ["Agree naming convention", true]],
@@ -90,7 +119,7 @@ function sampleProjects(): SeedProject[] {
 
 /** Insert sample data once, on first launch only. Does nothing if the user cleared it. */
 export async function seedIfFirstRun() {
-  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs, db.meta], async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.logs, db.meta], async () => {
     if (await db.meta.get(SEEDED_KEY)) return;
     await db.meta.put({ key: SEEDED_KEY, value: true });
     if ((await db.projects.count()) > 0) return;
@@ -109,14 +138,17 @@ async function insertSamples() {
       if (tasks) await db.tasks.bulkAdd(tasks.map(([title, done], order) => ({ projectId, milestoneId: msIds[i] as number, title, done, order, createdAt: now })));
     }
     await db.logs.bulkAdd(logs.map((l) => ({ ...l, projectId, createdAt: now })));
+    const notes = SAMPLE_NOTES[p.code];
+    if (notes) await db.notes.bulkAdd(notes.map((n) => ({ ...n, projectId, createdAt: now, updatedAt: now })));
   }
 }
 
 /** Remove only the sample projects (and their milestones, tasks and logs). */
 export async function clearSamples() {
-  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.logs], async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.logs], async () => {
     const ids = (await db.projects.filter((p) => p.sample === true).primaryKeys()) as number[];
     await db.tasks.where("projectId").anyOf(ids).delete();
+    await db.notes.where("projectId").anyOf(ids).delete();
     await db.milestones.where("projectId").anyOf(ids).delete();
     await db.logs.where("projectId").anyOf(ids).delete();
     await db.projects.bulkDelete(ids);

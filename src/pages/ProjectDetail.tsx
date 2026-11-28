@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { db } from "../db/db";
 import { deleteLog, deleteProject, restoreLog, setManualProgress } from "../db/repo";
 import { Icon } from "../components/Icon";
@@ -16,12 +16,31 @@ import { useToast } from "../components/Toast";
 import { formatDate, isProjectOverdue } from "../lib/format";
 import { STATUSES, STATUS_LABEL, type LogEntry, type Status } from "../types";
 
+// The Notes tab carries the Markdown libraries, so it loads only when opened.
+const NotesTab = lazy(() => import("../components/NotesTab"));
+type Tab = "overview" | "notes";
+
 /** Only allow http(s) links so a stored "javascript:" URL can't run. */
 const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : undefined);
 
 export default function ProjectDetail() {
   const id = Number(useParams().id);
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("tab") === "notes" ? "notes" : "overview";
+  const noteParam = Number(params.get("note"));
+  const noteId = Number.isInteger(noteParam) && noteParam > 0 ? noteParam : null;
+  const setTab = (t: Tab) => t !== tab && setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (t === "overview") { next.delete("tab"); next.delete("note"); } else next.set("tab", t);
+    return next;
+  });
+  const selectNote = useCallback((nid: number | null) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (nid) next.set("note", String(nid)); else next.delete("note");
+    return next;
+  }, { replace: true }), [setParams]);
+  const noteCount = useLiveQuery(() => (Number.isInteger(id) ? db.notes.where("projectId").equals(id).count() : 0), [id]) ?? 0;
   const toast = useToast();
   const { openEdit } = useProjectForm();
   const status = useStatusChange();
@@ -103,6 +122,27 @@ export default function ProjectDetail() {
       </header>
       {p.description && <p className="lead">{p.description}</p>}
 
+      <div className="tabs" role="tablist" aria-label="Project sections" onKeyDown={(e) => {
+        // ARIA tabs pattern: arrows / Home / End move between tabs.
+        const order: Tab[] = ["overview", "notes"];
+        const i = order.indexOf(tab);
+        const next = e.key === "ArrowRight" ? order[(i + 1) % order.length] : e.key === "ArrowLeft" ? order[(i + order.length - 1) % order.length]
+          : e.key === "Home" ? order[0] : e.key === "End" ? order[order.length - 1] : null;
+        if (!next) return;
+        e.preventDefault();
+        setTab(next);
+        document.getElementById(`tab-${next}`)?.focus();
+      }}>
+        <button type="button" role="tab" id="tab-overview" aria-selected={tab === "overview"} tabIndex={tab === "overview" ? 0 : -1}
+          aria-controls={tab === "overview" ? "panel-overview" : undefined} className="tab" onClick={() => setTab("overview")}>Overview</button>
+        <button type="button" role="tab" id="tab-notes" aria-selected={tab === "notes"} tabIndex={tab === "notes" ? 0 : -1}
+          aria-controls={tab === "notes" ? "panel-notes" : undefined} className="tab" onClick={() => setTab("notes")}>
+          Notes <span className="tab-count">{noteCount}</span>
+        </button>
+      </div>
+
+      {tab === "overview" ? (
+        <div role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" className="tab-panel">
       <div className="detail-grid">
         <section className="panel">
           <h2 className="panel-title">Milestones {milestones.length > 0 && <span className="num">{done} of {milestones.length} done</span>}</h2>
@@ -159,12 +199,22 @@ export default function ProjectDetail() {
         )}
       </section>
 
+        </div>
+      ) : (
+        <div role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" className="tab-panel">
+          <Suspense fallback={<p className="muted">Loading notes…</p>}>
+            <NotesTab projectId={p.id!} noteId={noteId} onSelect={selectNote} />
+          </Suspense>
+        </div>
+      )}
+
       {status.dialog}
       {confirmDelete && (
         <ConfirmDialog title={`Delete ${p.title}?`} confirmLabel="Delete project" danger onConfirm={doDelete} onCancel={() => setConfirmDelete(false)}>
           <ul className="dialog-list">
             <li>The project {p.code}</li>
             <li>{milestones.length} milestone{milestones.length === 1 ? "" : "s"}{tasks.length ? ` with ${tasks.length} task${tasks.length === 1 ? "" : "s"}` : ""}</li>
+            <li>{noteCount} note{noteCount === 1 ? "" : "s"}</li>
             <li>{logs.length} log entr{logs.length === 1 ? "y" : "ies"}</li>
           </ul>
           <p className="muted">This can't be undone. Export a backup in Settings first if you might need it.</p>

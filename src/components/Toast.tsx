@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 interface ToastMsg { id: number; text: string; tone: "ok" | "error"; undo?: () => void | Promise<void> }
 interface ToastApi {
@@ -54,8 +54,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Stable value, so components that depend on the toast API don't re-run effects on every message.
+  const api = useMemo(() => ({ show, error }), [show, error]);
   return (
-    <Ctx.Provider value={{ show, error }}>
+    <Ctx.Provider value={api}>
       {children}
       <div className="toast-region" role="status" aria-live="polite">
         {msg && (

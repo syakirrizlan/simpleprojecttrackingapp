@@ -71,6 +71,17 @@ export interface Task {
   createdAt: number;
 }
 
+/** A Markdown tech note on a project (Phase 2b). */
+export interface Note {
+  id?: number;
+  projectId: number;
+  title: string;
+  /** Markdown source. */
+  body: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface LogEntry {
   id?: number;
   projectId: number;
@@ -90,6 +101,8 @@ export interface Backup {
   logs: LogEntry[];
   /** Added in 0.3.0; older backups have none. */
   tasks?: Task[];
+  /** Added in 0.4.0; older backups have none. */
+  notes?: Note[];
 }
 
 /** Editable fields of a project, as filled in by the form. */
