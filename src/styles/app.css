@@ -365,3 +365,74 @@ body.modal-open .update-prompt { display: none; }
 .md blockquote { border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .md a { color: var(--accent); }
+
+/* ---------- Phase 2c: timeline ---------- */
+.tl-controls { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tl-range { font: 500 13px var(--font-mono); color: var(--muted); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12.5px; color: var(--muted); align-items: center; }
+.tl-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tl-legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.tl-legend .lg-progress { background: linear-gradient(90deg, var(--fg) 0 50%, color-mix(in srgb, var(--fg) 30%, transparent) 50%); opacity: 0.55; }
+.tl-legend .lg-today { width: 2px; height: 14px; border-radius: 0; background: var(--red); }
+.lg-ms, .tl-ms { display: inline-block; width: 10px; height: 10px; transform: rotate(45deg); border: 2px solid var(--fg); background: var(--surface); border-radius: 2px; }
+.lg-ms.done, .tl-ms.done { background: var(--fg); }
+
+/* scroll-padding keeps focused bars out from under the sticky name column. */
+.tl { --label: 230px; scroll-padding-left: var(--label); position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+/* Bottom strip holds the "today" label, clear of every row. */
+.tl-inner { position: relative; min-width: 100%; padding-bottom: 22px; }
+.tl-head, .tl-row { display: grid; grid-template-columns: var(--label) 1fr; }
+.tl-head { border-bottom: 1px solid var(--line); position: relative; background: var(--surface); z-index: 6; }
+.tl-head .tl-label-cell { font: 500 11px var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 10px 14px; }
+/* Above bars, milestones and the today line, so nothing slides over the names when scrolled. */
+.tl-label-cell { position: sticky; left: 0; z-index: 5; background: var(--surface); border-right: 1px solid var(--line); padding: 8px 14px; display: grid; gap: 1px; align-content: center; min-width: 0; }
+.tl-title { color: var(--fg); text-decoration: none; font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-title:hover { text-decoration: underline; }
+.tl-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+.tl-label-cell .mono { font-size: 10.5px; }
+.tl-track { position: relative; display: flex; min-width: 0; }
+.tl-month { font: 500 11.5px var(--font-mono); color: var(--muted); padding: 10px 8px; border-left: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.tl-month:first-child { border-left: 0; }
+.tl-rows { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.tl-rows .tl-row:last-child { border-bottom: 0; }
+.tl-row { min-height: 48px; border-bottom: 1px solid var(--line); }
+
+.tl-row:hover .tl-label-cell, .tl-row:hover .tl-track { background-color: var(--surface-2); }
+.tl-grid { display: block; height: 100%; border-left: 1px solid var(--line); opacity: 0.6; }
+.tl-grid:first-child { border-left: 0; }
+
+.tl-bar { position: absolute; top: 12px; height: 24px; border-radius: 7px; overflow: hidden; display: flex; align-items: center; text-decoration: none; min-width: 6px;
+  background: var(--surface-2); background: color-mix(in srgb, var(--bar) 32%, var(--surface)); border: 1px solid var(--bar); }
+.tl-bar:hover { filter: brightness(1.05); box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--bar) 60%, transparent); }
+.tl-bar:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.tl-progress { position: absolute; inset: 0 auto 0 0; background: var(--bar); opacity: 0.85; }
+.tl-bar-text { position: relative; font: 600 10.5px var(--font-mono); color: var(--fg); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 3px var(--surface); }
+.tl-bar.cut-start { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
+.tl-bar.cut-end { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-style: dashed; }
+.tl-bar.open-ended { border-right-style: dashed; -webkit-mask-image: linear-gradient(90deg, #000 75%, transparent); mask-image: linear-gradient(90deg, #000 75%, transparent); }
+.tl-bar.s-lead, .tl-due.s-lead { --bar: var(--violet); }
+.tl-bar.s-proposal, .tl-due.s-proposal { --bar: var(--amber); }
+.tl-bar.s-active, .tl-due.s-active { --bar: var(--accent); }
+.tl-bar.s-onHold, .tl-due.s-onHold { --bar: var(--red); }
+.tl-bar.s-completed, .tl-due.s-completed { --bar: var(--green); }
+.tl-due { position: absolute; top: 10px; transform: translateX(-50%); color: var(--bar); font-size: 18px; line-height: 1; text-decoration: none; padding: 2px 4px; border-radius: 4px; background: transparent; }
+.tl-due:focus-visible { outline: 2px solid var(--fg); }
+.tl-ms { position: absolute; top: 31px; margin-left: -5px; z-index: 2; pointer-events: auto; border-color: var(--fg); }
+.tl-ms.overdue { border-color: var(--red); }
+.tl-edge { position: absolute; top: 15px; font: 11px var(--font-mono); color: var(--muted); white-space: nowrap; }
+.tl-edge.at-start { left: 8px; }
+.tl-edge.at-end { right: 8px; }
+.tl-overlay { position: absolute; top: 0; bottom: 0; left: var(--label); right: 0; pointer-events: none; z-index: 3; }
+.tl-today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--red); }
+.tl-today span { position: absolute; bottom: 3px; left: 4px; font: 600 10.5px var(--font-mono); color: var(--red); background: var(--surface); padding: 0 3px; border-radius: 3px; }
+.tl-detail { font: 12.5px var(--font-mono); color: var(--muted); min-height: 1.5em; overflow-wrap: anywhere; }
+.tl-undated { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.tl-undated li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+@media (max-width: 760px) { .tl { --label: 150px; } }
+
+/* Five menu items: on narrow phones show icons, with only the current page labelled. */
+@media (max-width: 480px) {
+  .nav-link:not(.active) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-link { padding: 9px 10px; }
+  .nav-link .icon { width: 18px; height: 18px; }
+}

@@ -5,6 +5,7 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: "/", label: "Dashboard", icon: "dashboard" },
   { to: "/projects", label: "Projects", icon: "list" },
   { to: "/board", label: "Board", icon: "board" },
+  { to: "/timeline", label: "Timeline", icon: "timeline" },
   { to: "/settings", label: "Settings", icon: "settings" },
 ];
 
