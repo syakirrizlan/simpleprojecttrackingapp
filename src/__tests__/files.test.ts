@@ -131,7 +131,7 @@ describe(".zip backups (version 2)", () => {
     const meta = backup.attachments![0];
     // An entry that claims more than the per-file limit is filtered out, so it is reported as too large.
     const huge = new Uint8Array(MAX_FILE_BYTES + 10);
-    const zip = zipSync({ "data.json": strToU8(JSON.stringify(backup)), [meta.path]: [huge, { level: 6 }] });
+    const zip = zipSync({ "data.json": strToU8(JSON.stringify(backup)), [meta.path]: [huge, { level: 1 }] });
     // The table of contents disagrees with data.json, so nothing is inflated.
     await expect(importBackup(asFile(zip))).rejects.toThrow(/damaged|too large/);
   });
@@ -173,21 +173,30 @@ describe("review fixes", () => {
   it("never inflates entries that data.json doesn't list (zip bomb)", async () => {
     await repo.createProject(draft());
     const backup = await buildBackup();
-    // 300 unlisted 1 MB entries of zeros compress to a few KB; importing must not inflate them.
-    const entries: Record<string, Uint8Array | [Uint8Array, { level: 9 }]> = { "data.json": strToU8(JSON.stringify(backup)) };
-    const zeros = new Uint8Array(1024 * 1024);
-    for (let i = 0; i < 300; i++) entries[`files/${i}-bomb.bin`] = [zeros, { level: 9 }];
+    // 64 unlisted 2 MB entries of zeros (128 MB if inflated) compress to well under 1 MB.
+    // Fastest compression keeps the test quick on slow build machines; zeros still shrink ~1000×.
+    const entries: Record<string, Uint8Array | [Uint8Array, { level: 1 }]> = { "data.json": strToU8(JSON.stringify(backup)) };
+    const zeros = new Uint8Array(2 * 1024 * 1024);
+    for (let i = 0; i < 64; i++) entries[`files/${i}-bomb.bin`] = [zeros, { level: 1 }];
     const zip = zipSync(entries);
-    expect(zip.length).toBeLessThan(2 * 1024 * 1024);
+    expect(zip.length).toBeLessThan(1024 * 1024);
     const before = process.memoryUsage().arrayBuffers;
     expect(await importBackup(asFile(zip))).toBe(1);
-    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(100 * 1024 * 1024);
+    // Inflating would add 128 MB; nothing near that may appear.
+    expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(64 * 1024 * 1024);
     expect(await db.attachments.count()).toBe(0);
   });
 
   it("refuses archives with too many entries before reading them", async () => {
-    const entries: Record<string, Uint8Array> = { "data.json": strToU8("{}") };
-    for (let i = 0; i <= ZIP_LIMITS.entries; i++) entries[`files/${i}`] = new Uint8Array(0);
-    await expect(importBackup(asFile(zipSync(entries)))).rejects.toThrow(/too many entries/);
+    // Lower the limit for the test instead of building a 20,000-entry archive.
+    const saved = ZIP_LIMITS.entries;
+    ZIP_LIMITS.entries = 20;
+    try {
+      const entries: Record<string, Uint8Array> = { "data.json": strToU8("{}") };
+      for (let i = 0; i <= ZIP_LIMITS.entries; i++) entries[`files/${i}`] = new Uint8Array(0);
+      await expect(importBackup(asFile(zipSync(entries)))).rejects.toThrow(/too many entries/);
+    } finally {
+      ZIP_LIMITS.entries = saved;
+    }
   });
 });

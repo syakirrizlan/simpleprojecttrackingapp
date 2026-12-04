@@ -5,5 +5,7 @@ export default defineConfig({
     environment: "node",
     setupFiles: ["src/__tests__/setup.ts"],
     include: ["src/**/*.test.ts"],
+    // Headroom for slower build machines (e.g. Vercel runs the tests before every deploy).
+    testTimeout: 20_000,
   },
 });
