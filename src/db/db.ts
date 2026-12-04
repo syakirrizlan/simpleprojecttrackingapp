@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { LogEntry, Milestone, Note, Project, Task } from "../types";
+import type { Attachment, LogEntry, Milestone, Note, Project, Task } from "../types";
 import { withDerivedProgress } from "./progress";
 
 interface MetaRow {
@@ -13,6 +13,7 @@ class TrackerDB extends Dexie {
   logs!: Table<LogEntry, number>;
   tasks!: Table<Task, number>;
   notes!: Table<Note, number>;
+  attachments!: Table<Attachment, number>;
   meta!: Table<MetaRow, string>;
 
   constructor() {
@@ -36,6 +37,8 @@ class TrackerDB extends Dexie {
     this.version(3).stores({ tasks: "++id, milestoneId, projectId" });
     // v4 (Phase 2b): Markdown tech notes.
     this.version(4).stores({ notes: "++id, projectId, updatedAt" });
+    // v5 (Phase 2d): file attachments (blobs stored on the device).
+    this.version(5).stores({ attachments: "++id, projectId, createdAt" });
   }
 }
 

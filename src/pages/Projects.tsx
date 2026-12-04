@@ -26,6 +26,8 @@ export default function Projects() {
   const noteText = useLiveQuery(async () => {
     const map = new Map<number, string>();
     await db.notes.each((n) => map.set(n.projectId, (map.get(n.projectId) ?? "") + " " + n.title + " " + n.body));
+    // File names too. Blobs in IndexedDB are read lazily, so this doesn't load file contents.
+    await db.attachments.each((a) => map.set(a.projectId, (map.get(a.projectId) ?? "") + " " + a.name));
     return map;
   }) ?? new Map<number, string>();
   if (!projects) return null;
@@ -47,7 +49,7 @@ export default function Projects() {
             id="project-search"
             type="search"
             className="input"
-            placeholder="Search projects and notes"
+            placeholder="Search projects, notes and files"
             aria-label="Search projects"
             value={q}
             onChange={(e) => setParam("q", e.target.value)}

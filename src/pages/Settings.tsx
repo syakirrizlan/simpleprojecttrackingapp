@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { checkForUpdate, usePwa } from "../lib/pwa";
 import { daysAgo } from "../lib/backupReminder";
+import { STORAGE_WARN_RATIO } from "../lib/files";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
 import { clearSamples } from "../db/seed";
-import { exportCsv, exportJson, importBackup } from "../lib/exportData";
+import { exportBackup, exportCsv, importBackupDetailed } from "../lib/exportData";
 import { StatusPill } from "../components/StatusPill";
 import { STATUSES } from "../types";
 
@@ -43,24 +44,24 @@ export default function Settings() {
       <section className="panel">
         <h2>Your data</h2>
         <p className="muted">
-          Projects are saved in this browser only. Export a JSON backup regularly, and before you clear browser data or switch devices.
+          Projects and files are saved in this browser only. Export a backup regularly, and before you clear browser data or switch devices. The backup is a .zip with your data and all attached files.
         </p>
         <p className="muted">
           {info ? `${info.total} projects stored. ` : ""}
           Last backup: {info?.lastBackupAt ? new Date(info.lastBackupAt).toLocaleString("en-MY") : "never"}.
         </p>
         <div className="row-gap">
-          <button type="button" className="btn" onClick={() => run(async () => { await exportJson(); return "Backup downloaded."; })}>Export JSON backup</button>
+          <button type="button" className="btn" onClick={() => run(async () => { await exportBackup(); return "Backup downloaded (.zip with your data and files)."; })}>Export backup (.zip)</button>
           <button type="button" className="btn ghost" onClick={() => run(async () => { await exportCsv(); return "CSV downloaded."; })}>Export CSV</button>
           <button type="button" className="btn ghost" onClick={() => fileRef.current?.click()}>Import backup…</button>
-          <input id="import-file" ref={fileRef} type="file" accept="application/json,.json" hidden
+          <input id="import-file" ref={fileRef} type="file" accept=".zip,application/zip,.json,application/json" hidden
             onChange={(e) => { setConfirmImport(e.target.files?.[0] ?? null); e.target.value = ""; }} />
         </div>
         {confirmImport && (
           <div className="confirm" role="alertdialog" aria-label="Confirm import">
             <p>Importing <b>{confirmImport.name}</b> replaces all {info?.total ?? 0} current projects. Continue?</p>
             <div className="row-gap">
-              <button type="button" className="btn danger" onClick={() => { const f = confirmImport; setConfirmImport(null); run(async () => `Imported ${await importBackup(f)} projects.`); }}>Replace my data</button>
+              <button type="button" className="btn danger" onClick={() => { const f = confirmImport; setConfirmImport(null); run(async () => { const r = await importBackupDetailed(f); return `Imported ${r.projects} project${r.projects === 1 ? "" : "s"} and ${r.files} file${r.files === 1 ? "" : "s"}.`; }); }}>Replace my data</button>
               <button ref={confirmRef} type="button" className="btn ghost" onClick={() => setConfirmImport(null)}>Cancel</button>
             </div>
           </div>
@@ -131,6 +132,7 @@ function AboutPanel({ lastBackupAt }: { lastBackupAt?: string }) {
     }
   };
   const built = new Date(__BUILD_DATE__);
+  const nearlyFull = !!storage.quota && storage.usage !== undefined && storage.usage / storage.quota > STORAGE_WARN_RATIO;
   const backupAge = daysAgo(lastBackupAt, Date.now());
   const stale = !lastBackupAt || Date.now() - Date.parse(lastBackupAt) > 14 * 864e5;
 
@@ -144,7 +146,11 @@ function AboutPanel({ lastBackupAt }: { lastBackupAt?: string }) {
         <dd>{storage.persisted === undefined ? "—" : storage.persisted
           ? <><span className="text-ok">Protected</span> <span className="muted">· the browser won't clear it to free space</span></>
           : <><span className="text-warn">Not protected</span> <span className="muted">· the browser may clear it when space runs low. Installing the app usually fixes this.</span></>}</dd>
-        <dt>Used</dt><dd className="mono">{storage.usage !== undefined && storage.quota ? `${fmtBytes(storage.usage)} of ${fmtBytes(storage.quota)} available` : "—"}</dd>
+        <dt>Used</dt>
+        <dd>
+          <span className="mono">{storage.usage !== undefined && storage.quota ? `${fmtBytes(storage.usage)} of ${fmtBytes(storage.quota)} available` : "—"}</span>
+          {nearlyFull && <span className="text-warn storage-warn">Storage is over {Math.round(STORAGE_WARN_RATIO * 100)}% full. Export a backup, then delete large files you no longer need.</span>}
+        </dd>
         <dt>Last backup</dt><dd className={stale ? "text-warn" : undefined}>{backupAge}</dd>
         <dt>Offline</dt><dd>{!pwa.supported ? "Not supported in this browser" : pwa.offlineReady ? <span className="text-ok">Ready</span> : "Ready after the first full load"}</dd>
       </dl>

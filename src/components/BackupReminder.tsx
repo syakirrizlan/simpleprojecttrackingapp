@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
-import { exportJson } from "../lib/exportData";
+import { exportBackup } from "../lib/exportData";
 import { backupReminderDue, snoozeUntil } from "../lib/backupReminder";
 import { useToday } from "../lib/useToday";
 import { useToast } from "./Toast";
@@ -29,7 +29,7 @@ export function BackupReminder() {
   const backup = async () => {
     setBusy(true);
     try {
-      await exportJson();
+      await exportBackup();
       toast.show("Backup downloaded. Next reminder in 14 days.");
     } catch (e) {
       toast.error(e);

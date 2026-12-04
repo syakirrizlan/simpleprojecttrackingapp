@@ -82,6 +82,23 @@ export interface Note {
   updatedAt: number;
 }
 
+/** A file attached to a project (Phase 2d). Stored on the device in IndexedDB. */
+export interface Attachment {
+  id?: number;
+  projectId: number;
+  name: string;
+  /** MIME type reported by the browser when the file was added (may be ""). */
+  type: string;
+  size: number;
+  blob: Blob;
+  /** Small preview for images (about 320 px), made when the file is added. */
+  thumb?: Blob;
+  createdAt: number;
+}
+
+/** Attachment as listed in a backup's data.json; the bytes live at `path` inside the .zip. */
+export type AttachmentMeta = Omit<Attachment, "blob" | "thumb"> & { path: string };
+
 export interface LogEntry {
   id?: number;
   projectId: number;
@@ -94,7 +111,8 @@ export interface LogEntry {
 /** Shape of a JSON backup file. */
 export interface Backup {
   app: "accumax-project-tracker";
-  version: 1;
+  /** 1: JSON only. 2 (0.6.0): .zip with data.json + files/. */
+  version: 1 | 2;
   exportedAt: string;
   projects: Project[];
   milestones: Milestone[];
@@ -103,6 +121,8 @@ export interface Backup {
   tasks?: Task[];
   /** Added in 0.4.0; older backups have none. */
   notes?: Note[];
+  /** Added in 0.6.0 (backup version 2). */
+  attachments?: AttachmentMeta[];
 }
 
 /** Editable fields of a project, as filled in by the form. */

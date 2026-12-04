@@ -44,9 +44,10 @@ src/
 │  ├─ validate.ts        form rules, ValidationError with field messages
 │  ├─ markdown.ts        Markdown → sanitised HTML (marked + DOMPurify)
 │  ├─ timeline.ts        timeline window and bar maths (pure, tested)
+│  ├─ files.ts           file rules: size limit, kinds, what may be shown in place, thumbnails
 │  ├─ projectCode.ts     next ACX-YYYY-NNN
 │  └─ exportData.ts      JSON backup / import, CSV export
-├─ components/           ProjectForm (drawer), MilestoneList, TaskList, NotesTab (lazy), LogComposer, Modal,
+├─ components/           ProjectForm (drawer), MilestoneList, TaskList, NotesTab (lazy), FilesTab (lazy), LogComposer, Modal,
 │                        ConfirmDialog, Toast (undo), TagInput, useStatusChange, …
 ├─ pages/                Dashboard, Projects, Board, Timeline, ProjectDetail, Settings, NotFound
 ├─ styles/               tokens.css (light/dark), app.css
@@ -70,6 +71,7 @@ src/
 - **Milestone**: projectId, title, dueDate, done, order
 - **Task** (0.3.0): projectId, milestoneId, title, done, order
 - **Note** (0.4.0): projectId, title, body (Markdown), createdAt, updatedAt
+- **Attachment** (0.6.0): projectId, name, type, size, blob, thumb (image preview), createdAt
 - **LogEntry**: projectId, date, note
 
 **Tasks** sit inside milestones. A milestone with tasks is done exactly when all its tasks are done: ticking the last task ticks it, and an open task reopens it. Ticking such a milestone by hand ticks its open tasks (with Undo). Unticking it is refused, because its tasks decide.
@@ -96,7 +98,7 @@ Hosted on **Vercel** as a static site; production deploys from `main`.
 
 ## Backups
 
-Data stays in one browser on one device. Use **Settings → Export JSON backup** regularly. Importing a backup replaces all current data. Once you have real (non-sample) projects, the Dashboard shows a reminder after 14 days without a backup; it can be snoozed for a week.
+Data stays in one browser on one device. Use **Settings → Export backup (.zip)** regularly. The .zip holds `data.json` and a `files/` folder with every attachment, byte for byte. Importing a backup replaces all current data; it accepts the .zip and older .json backups (from before files existed). Import checks every file is present and intact before changing anything. Once you have real (non-sample) projects, the Dashboard shows a reminder after 14 days without a backup; it can be snoozed for a week.
 
 ## Editing
 
@@ -104,11 +106,12 @@ Data stays in one browser on one device. Use **Settings → Export JSON backup**
 - **Tasks:** click a milestone's task count (or "+ tasks") to open its checklist. Add, tick, rename, reorder and delete tasks (with undo).
 - **Milestones:** add, tick, rename (✎), delete with undo (its tasks come back too). Reorder by dragging the grip (mouse, touch or keyboard: Space, ↑ ↓, Space) or with the ↑ ↓ buttons.
 - **Tech notes:** project page → Notes tab. Several titled notes per project, written in Markdown (tables, code blocks, `- [ ]` checklists). Write / Split / Preview views; search inside the project's notes, and the Projects search also matches note text. Notes autosave as you type; a draft kept in local storage survives a sudden reload or closed tab. Each note has its own link (`?tab=notes&note=ID`). Markdown is rendered with marked and sanitised with DOMPurify; scripts, event handlers, images, iframes and `javascript:` links are removed, and the CSP blocks inline script as a second layer.
+- **Files:** project page → Files tab. Drop or choose drawings, datasheets, photos and PDFs (up to 25 MB each); they are stored on the device and work offline. Images get a thumbnail and open in a viewer; PDFs open in the browser's PDF viewer (or download where there is none, e.g. Chrome on Android). Every other type only downloads: the app never opens a file from its own address, so an attached .html or .svg can't run script with access to your data. Delete with undo. The Projects search also matches file names. A warning appears when the device's storage for the app is over 80% full.
 - **Timeline:** every project as a bar from start to due date, shaded by progress, with ◆ milestones (filled = done, red = overdue) and a today line. 3, 6 or 12-month windows, ‹ › to move, Today to return; Open projects or All. Projects with only a start date run to today (fading, "no due date"); only a due date show a ⚑ flag; no dates are listed under the chart. Projects outside the window show a hint at the edge. View only: click or press Enter on a bar to open the project.
 - **Work log:** write a note and press Ctrl/⌘ + Enter. Delete with undo.
 - **Status:** change it on the project page or the board (drag, "Move to" menu, or keyboard: Space, ← →, Space). Completing a project asks whether to tick its open milestones. Every status change can be undone.
 
 ## Roadmap
 
-- **Phase 2:** ~~2a tasks per milestone~~ (0.3.0), ~~2b Markdown tech notes~~ (0.4.0), ~~2c timeline view~~ (0.5.0), 2d attachments with .zip backups
+- **Phase 2:** ~~2a tasks per milestone~~ (0.3.0), ~~2b Markdown tech notes~~ (0.4.0), ~~2c timeline view~~ (0.5.0), ~~2d attachments with .zip backups~~ (0.6.0)
 - **Phase 3 (KIV):** cloud sync, reminders, weekly summary

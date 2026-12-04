@@ -4,7 +4,8 @@
  * Pages read through useLiveQuery, so they refresh on their own after a write.
  */
 import { db } from "./db";
-import type { LogEntry, Milestone, Note, Project, ProjectDraft, Status, Task } from "../types";
+import type { Attachment, LogEntry, Milestone, Note, Project, ProjectDraft, Status, Task } from "../types";
+import { canPreview, clampName, fileKind, formatBytes, makeThumb, MAX_FILE_BYTES, safeMime } from "../lib/files";
 import { clampProgress } from "../lib/format";
 import { deriveProgress } from "./progress";
 import { normaliseDraft, validateLog, validateMilestone, validateNote, validateProject, validateTask, ValidationError } from "../lib/validate";
@@ -72,9 +73,10 @@ export async function updateProject(id: number, draft: ProjectDraft): Promise<vo
   });
 }
 
-/** Delete a project with its milestones, tasks, notes and log entries. */
+/** Delete a project with its milestones, tasks, notes, files and log entries. */
 export async function deleteProject(id: number): Promise<void> {
-  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.logs], async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.attachments, db.logs], async () => {
+    await db.attachments.where("projectId").equals(id).delete();
     await db.tasks.where("projectId").equals(id).delete();
     await db.notes.where("projectId").equals(id).delete();
     await db.milestones.where("projectId").equals(id).delete();
@@ -329,6 +331,62 @@ export async function restoreNote(n: Note): Promise<void> {
     if (!(await db.projects.get(n.projectId))) return;
     await db.notes.put(n);
     await touch(n.projectId);
+  });
+}
+
+// ---------- files (Phase 2d) ----------
+
+export interface AddFilesResult {
+  added: number;
+  rejected: { name: string; reason: string }[];
+}
+
+/** Store files on a project. Files over the size limit are skipped and reported. */
+export async function addAttachments(projectId: number, files: File[]): Promise<AddFilesResult> {
+  const rejected: AddFilesResult["rejected"] = [];
+  const ok: File[] = [];
+  for (const f of files) {
+    if (f.size > MAX_FILE_BYTES) rejected.push({ name: f.name, reason: `over ${formatBytes(MAX_FILE_BYTES)}` });
+    else if (f.size === 0) rejected.push({ name: f.name, reason: "empty file" });
+    else ok.push(f);
+  }
+  if (!ok.length) return { added: 0, rejected };
+  // Thumbnails are made outside the transaction (IndexedDB transactions can't wait on other async work).
+  const rows: Omit<Attachment, "id">[] = [];
+  for (const f of ok) {
+    const name = clampName(f.name);
+    const type = safeMime(name, f.type);
+    const isImage = fileKind(name, type) === "image" && canPreview(name, type);
+    rows.push({ projectId, name, type, size: f.size, blob: f, thumb: isImage ? await makeThumb(f) : undefined, createdAt: now() });
+  }
+  try {
+    await db.transaction("rw", [db.projects, db.milestones, db.attachments], async () => {
+      await requireProject(projectId);
+      await db.attachments.bulkAdd(rows);
+      await touch(projectId);
+    });
+  } catch (e) {
+    if (e instanceof Error && /quota/i.test(e.name + e.message)) throw new Error("This device is out of storage space for the app. Delete some files or free up space, then try again.");
+    throw e;
+  }
+  return { added: rows.length, rejected };
+}
+
+export async function deleteAttachment(id: number): Promise<Attachment | undefined> {
+  return db.transaction("rw", [db.projects, db.milestones, db.attachments], async () => {
+    const a = await db.attachments.get(id);
+    if (!a) return undefined;
+    await db.attachments.delete(id);
+    await touch(a.projectId);
+    return a;
+  });
+}
+
+export async function restoreAttachment(a: Attachment): Promise<void> {
+  await db.transaction("rw", [db.projects, db.milestones, db.attachments], async () => {
+    if (!(await db.projects.get(a.projectId))) return;
+    await db.attachments.put(a);
+    await touch(a.projectId);
   });
 }
 

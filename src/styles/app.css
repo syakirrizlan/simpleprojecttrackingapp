@@ -436,3 +436,37 @@ body.modal-open .update-prompt { display: none; }
   .nav-link { padding: 9px 10px; }
   .nav-link .icon { width: 18px; height: 18px; }
 }
+
+/* ---------- Phase 2d: files ---------- */
+.files { display: grid; gap: 14px; }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 22px 16px; text-align: center; display: grid; gap: 6px; justify-items: center; color: var(--muted); font-size: 13.5px; background: var(--surface); transition: background 0.15s, border-color 0.15s; }
+.drop b { color: var(--fg); font-weight: 600; }
+.drop span { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.drop small { font-size: 12.5px; }
+.drop.is-over { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.drop.is-busy { border-style: solid; }
+.files-warn { background: var(--amber-soft); color: var(--fg); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13.5px; }
+.files-total { font-size: 12.5px; }
+.storage-warn { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; }
+.file-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.file-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: grid; grid-template-rows: 110px auto; box-shadow: var(--shadow); min-width: 0; }
+.file-thumb { border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; overflow: hidden; background: var(--surface-2); color: var(--muted); font: 600 15px var(--font-mono); letter-spacing: 0.04em; }
+.file-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.file-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.file-thumb.k-pdf { background: var(--red-soft); color: var(--red); }
+.file-thumb.k-sheet { background: var(--green-soft); color: var(--green); }
+.file-thumb.k-doc { background: var(--accent-soft); color: var(--accent); }
+.file-thumb.k-cad { background: var(--violet-soft); color: var(--violet); }
+.file-thumb.k-archive, .file-thumb.k-text { background: var(--amber-soft); color: var(--amber); }
+.file-meta { padding: 8px 10px; display: grid; gap: 2px; min-width: 0; }
+.file-meta b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-meta small { font: 11px var(--font-mono); color: var(--muted); }
+.file-actions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.file-actions .text-btn { font-size: 12.5px; padding: 2px 0; }
+.file-actions .icon-btn { margin-left: auto; width: 24px; height: 24px; }
+.dialog:has(.lightbox) { width: min(1100px, 100%); padding: 12px; }
+.lightbox { display: grid; gap: 10px; }
+.lightbox-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lightbox-bar b { flex: 1 1 200px; overflow-wrap: anywhere; }
+.lightbox img { max-width: 100%; max-height: calc(100dvh - 140px); object-fit: contain; justify-self: center; border-radius: var(--radius-sm); background: var(--surface-2); }
+@media (max-width: 480px) { .file-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .file-card { grid-template-rows: 90px auto; } }

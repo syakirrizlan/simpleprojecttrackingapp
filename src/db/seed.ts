@@ -145,8 +145,9 @@ async function insertSamples() {
 
 /** Remove only the sample projects (and their milestones, tasks and logs). */
 export async function clearSamples() {
-  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.logs], async () => {
+  await db.transaction("rw", [db.projects, db.milestones, db.tasks, db.notes, db.attachments, db.logs], async () => {
     const ids = (await db.projects.filter((p) => p.sample === true).primaryKeys()) as number[];
+    await db.attachments.where("projectId").anyOf(ids).delete();
     await db.tasks.where("projectId").anyOf(ids).delete();
     await db.notes.where("projectId").anyOf(ids).delete();
     await db.milestones.where("projectId").anyOf(ids).delete();
